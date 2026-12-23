@@ -2,6 +2,7 @@
 import { createServer } from 'node:http';
 import { createReadStream, statSync } from 'node:fs';
 import { extname, join } from 'node:path';
+import { pipeline } from 'node:stream';
 
 const root = join(import.meta.dirname, 'dist');
 
@@ -19,6 +20,14 @@ const MIME = {
   '.woff': 'font/woff',
   '.ttf': 'font/ttf',
 };
+
+function isClientGone(error) {
+  return (
+    error?.code === 'EPIPE' ||
+    error?.code === 'ECONNRESET' ||
+    error?.code === 'ERR_STREAM_PREMATURE_CLOSE'
+  );
+}
 
 const server = createServer((req, res) => {
   try {
@@ -48,8 +57,18 @@ const server = createServer((req, res) => {
       return;
     }
     const stream = createReadStream(file);
-    stream.on('error', () => res.destroy());
-    stream.pipe(res);
+    const stop = () => stream.destroy();
+    req.on('close', stop);
+    res.on('error', (error) => {
+      stop();
+      if (!isClientGone(error)) console.error(error);
+    });
+    pipeline(stream, res, (error) => {
+      req.off('close', stop);
+      if (!error || isClientGone(error)) return;
+      if (!res.headersSent) res.writeHead(500);
+      res.end();
+    });
   } catch {
     // Malformed input (bad %encoding, null bytes, …) — reject, never crash.
     if (!res.headersSent) res.writeHead(400);

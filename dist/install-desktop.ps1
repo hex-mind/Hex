@@ -10,6 +10,9 @@ $cmd = Join-Path $dir 'HEX-Launcher.cmd'
 $png = Join-Path $dir 'favicon.png'
 Invoke-WebRequest -UseBasicParsing -Uri "$origin/HEX-Launcher.cmd" -OutFile $cmd
 Invoke-WebRequest -UseBasicParsing -Uri "$origin/favicon.png" -OutFile $png
+$launcher = Get-Content -Raw -Path $cmd
+$launcher = $launcher.Replace('https://hex-mind.github.io', $origin)
+Set-Content -Path $cmd -Value $launcher -NoNewline
 
 $lnk = Join-Path $desktop 'HEX.lnk'
 $shell = New-Object -ComObject WScript.Shell
